@@ -1,0 +1,85 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "functionAppName": {
+      "type": "string",
+      "metadata": { "description": "Name of the Azure Function App" }
+    },
+    "storageAccountName": {
+      "type": "string",
+      "metadata": { "description": "Storage account containing the flow log blobs" }
+    },
+    "otlpEndpoint": {
+      "type": "string",
+      "metadata": { "description": "SolarWinds Observability OTLP/gRPC endpoint (host:port)" }
+    },
+    "apiToken": {
+      "type": "securestring",
+      "metadata": { "description": "SolarWinds Observability API token" }
+    },
+    "azureRegion": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": { "description": "Azure region label applied to exported metrics (defaults to resource group location)" }
+    },
+    "agentVersion": {
+      "type": "string",
+      "metadata": { "description": "Deployed function version, set by the release pipeline (e.g. 1.0.0)" }
+    },
+    "functionPackageUrl": {
+      "type": "string",
+      "metadata": { "description": "URL of the azure-logs-function.zip release asset (e.g. a GitHub Releases permanent download link). The function app fetches this on cold start — use a permanent URL, not a short-lived SAS URL." }
+    }
+  },
+  "variables": {
+    "hostingPlanName": "[concat(parameters('functionAppName'), '-plan')]",
+    "storageAccountId": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Web/serverfarms",
+      "apiVersion": "2023-01-01",
+      "name": "[variables('hostingPlanName')]",
+      "location": "[resourceGroup().location]",
+      "sku": {
+        "name": "Y1",
+        "tier": "Dynamic"
+      },
+      "properties": {
+        "reserved": false
+      }
+    },
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2023-01-01",
+      "name": "[parameters('functionAppName')]",
+      "location": "[resourceGroup().location]",
+      "kind": "functionapp",
+      "tags": {
+        "sw.agent.version": "[parameters('agentVersion')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/serverfarms', variables('hostingPlanName'))]"
+      ],
+      "properties": {
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('hostingPlanName'))]",
+        "siteConfig": {
+          "appSettings": [
+            { "name": "AzureWebJobsStorage",                        "value": "[format('DefaultEndpointsProtocol=https;AccountName={0};EndpointSuffix={1};AccountKey={2}', parameters('storageAccountName'), environment().suffixes.storage, listKeys(variables('storageAccountId'), '2023-01-01').keys[0].value)]" },
+            { "name": "WEBSITE_CONTENTAZUREFILECONNECTIONSTRING",   "value": "[format('DefaultEndpointsProtocol=https;AccountName={0};EndpointSuffix={1};AccountKey={2}', parameters('storageAccountName'), environment().suffixes.storage, listKeys(variables('storageAccountId'), '2023-01-01').keys[0].value)]" },
+            { "name": "WEBSITE_CONTENTSHARE",                       "value": "[toLower(parameters('functionAppName'))]" },
+            { "name": "FUNCTIONS_EXTENSION_VERSION",                "value": "~4" },
+            { "name": "FUNCTIONS_WORKER_RUNTIME",                   "value": "dotnet-isolated" },
+            { "name": "WEBSITE_RUN_FROM_PACKAGE",                   "value": "[parameters('functionPackageUrl')]" },
+            { "name": "WEBSITE_USE_PLACEHOLDER_DOTNETISOLATED",     "value": "1" },
+            { "name": "OTLP_ENDPOINT",                              "value": "[parameters('otlpEndpoint')]" },
+            { "name": "API_TOKEN",                                  "value": "[parameters('apiToken')]" },
+            { "name": "AZURE_REGION",                               "value": "[parameters('azureRegion')]" }
+          ],
+          "netFrameworkVersion": "v10.0"
+        }
+      }
+    }
+  ]
+}
