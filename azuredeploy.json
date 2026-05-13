@@ -4,11 +4,12 @@
   "parameters": {
     "functionAppName": {
       "type": "string",
+      "defaultValue": "azure-logs-function",
       "metadata": { "description": "Name of the Azure Function App" }
     },
     "storageAccountName": {
       "type": "string",
-      "metadata": { "description": "Storage account containing the flow log blobs" }
+      "metadata": { "description": "Name of the storage account containing the VNet flow log blobs" }
     },
     "otlpEndpoint": {
       "type": "string",
@@ -17,24 +18,13 @@
     "apiToken": {
       "type": "securestring",
       "metadata": { "description": "SolarWinds Observability API token" }
-    },
-    "azureRegion": {
-      "type": "string",
-      "defaultValue": "[resourceGroup().location]",
-      "metadata": { "description": "Azure region label applied to exported metrics (defaults to resource group location)" }
-    },
-    "agentVersion": {
-      "type": "string",
-      "metadata": { "description": "Deployed function version, set by the release pipeline (e.g. 1.0.0)" }
-    },
-    "functionPackageUrl": {
-      "type": "string",
-      "metadata": { "description": "URL of the azure-logs-function.zip release asset (e.g. a GitHub Releases permanent download link). The function app fetches this on cold start — use a permanent URL, not a short-lived SAS URL." }
     }
   },
   "variables": {
     "hostingPlanName": "[concat(parameters('functionAppName'), '-plan')]",
-    "storageAccountId": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+    "storageAccountId": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+    "agentVersion": "1.0.0",
+    "functionPackageUrl": "https://github.com/solarwinds/azure-logs-function/releases/download/v1.0.0/azure-logs-function.zip"
   },
   "resources": [
     {
@@ -57,7 +47,7 @@
       "location": "[resourceGroup().location]",
       "kind": "functionapp",
       "tags": {
-        "sw.agent.version": "[parameters('agentVersion')]"
+        "sw.agent.version": "[variables('agentVersion')]"
       },
       "dependsOn": [
         "[resourceId('Microsoft.Web/serverfarms', variables('hostingPlanName'))]"
@@ -71,11 +61,11 @@
             { "name": "WEBSITE_CONTENTSHARE",                       "value": "[toLower(parameters('functionAppName'))]" },
             { "name": "FUNCTIONS_EXTENSION_VERSION",                "value": "~4" },
             { "name": "FUNCTIONS_WORKER_RUNTIME",                   "value": "dotnet-isolated" },
-            { "name": "WEBSITE_RUN_FROM_PACKAGE",                   "value": "[parameters('functionPackageUrl')]" },
+            { "name": "WEBSITE_RUN_FROM_PACKAGE",                   "value": "[variables('functionPackageUrl')]" },
             { "name": "WEBSITE_USE_PLACEHOLDER_DOTNETISOLATED",     "value": "1" },
             { "name": "OTLP_ENDPOINT",                              "value": "[parameters('otlpEndpoint')]" },
             { "name": "API_TOKEN",                                  "value": "[parameters('apiToken')]" },
-            { "name": "AZURE_REGION",                               "value": "[parameters('azureRegion')]" }
+            { "name": "AZURE_REGION",                               "value": "[resourceGroup().location]" }
           ],
           "netFrameworkVersion": "v10.0"
         }
